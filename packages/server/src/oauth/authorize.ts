@@ -12,7 +12,7 @@ import { getProjectScopedUrl } from '../util/url';
 import { getClientRedirectUri } from './clients';
 import type { MedplumIdTokenClaims } from './keys';
 import { generateSecret, verifyJwt } from './keys';
-import { getClientApplication, isValidLaunchForMembership } from './utils';
+import { getClientApplication, isClientActive, isValidLaunchForMembership } from './utils';
 
 /*
  * Handles the OAuth/OpenID Authorization Endpoint.
@@ -65,6 +65,12 @@ async function validateAuthorizeRequest(req: Request, res: Response, params: Rec
     client = await getClientApplication(params.client_id as string);
   } catch {
     res.status(400).send('Client not found');
+    return false;
+  }
+
+  // A switched-off client starts no login, and is not redirected to
+  if (!isClientActive(client)) {
+    res.status(400).send('Invalid client');
     return false;
   }
 

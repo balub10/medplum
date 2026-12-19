@@ -48,6 +48,7 @@ import {
   getClientApplicationMembership,
   getExternalUserInfo,
   hashCode,
+  isClientActive,
   isExternalEmailUnverified,
   revokeLogin,
   timingSafeEqualStr,
@@ -370,6 +371,12 @@ async function handleRefreshToken(req: Request, res: Response): Promise<void> {
       sendTokenError(res, 'invalid_request', 'Invalid client');
       return;
     }
+  }
+
+  // Checked before the refresh secret rotates. A login without a client is not affected.
+  if (!isClientActive(client)) {
+    sendTokenError(res, 'invalid_request', 'Invalid client');
+    return;
   }
 
   const authHeader = req.headers.authorization;
@@ -1120,6 +1127,14 @@ async function sendTokenResponse(
   client?: ClientApplication
 ): Promise<void> {
   const config = getConfig();
+
+  // Every grant issues its tokens here, so a switched-off client gets none on any of them
+  // (authorization code, refresh, token exchange; client credentials and pre-authorized codes
+  // check earlier as well)
+  if (!isClientActive(client)) {
+    sendTokenError(res, 'invalid_request', 'Invalid client');
+    return;
+  }
 
   if (!login.membership) {
     sendTokenError(res, 'invalid_request', 'Invalid profile');

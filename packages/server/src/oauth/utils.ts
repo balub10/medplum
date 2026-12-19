@@ -160,12 +160,25 @@ export async function getClientApplication(clientId: string): Promise<ClientAppl
   return systemRepo.readResource<ClientApplication>('ClientApplication', clientId);
 }
 
+/**
+ * Returns true if the client can be signed in to and issue tokens: its status is absent or `active`.
+ * A client switched to any other status gets no new login, code exchange, refresh or token.
+ * @param client - The client application, if any. A request without a client is not affected.
+ * @returns True if the client is active or absent.
+ */
+export function isClientActive(client: ClientApplication | undefined): boolean {
+  return !client?.status || client.status === 'active';
+}
+
 export async function tryLogin(request: LoginRequest): Promise<WithId<Login>> {
   validateLoginRequest(request);
 
   let client: ClientApplication | undefined;
   if (request.clientId) {
     client = await getClientApplication(request.clientId);
+    if (!isClientActive(client)) {
+      throw new OperationOutcomeError(badRequest('Invalid client'));
+    }
     if (client.allowedOrigin && request.origin) {
       if (!client.allowedOrigin.includes(request.origin)) {
         throw new OperationOutcomeError(badRequest('Invalid origin'));
