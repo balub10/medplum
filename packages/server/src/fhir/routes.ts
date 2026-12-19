@@ -85,6 +85,7 @@ import { refreshReferenceDisplayHandler } from './operations/refresh-reference-d
 import { appointmentRescheduleHandler } from './operations/reschedule';
 import { userRescopeOperation } from './operations/rescope';
 import { resourceGraphHandler } from './operations/resourcegraph';
+import { revokeLoginsHandler } from './operations/revokelogins';
 import { rotateSecretHandler } from './operations/rotatesecret';
 import { setAccountsHandler } from './operations/set-accounts';
 import { generateSmartHealthCardHandler, verifySmartHealthCardHandler } from './operations/smarthealthcards';
@@ -436,6 +437,9 @@ function initInternalFhirRouter(): FhirRouter {
 
   // Rotate client secret
   router.add('POST', '/ClientApplication/:id/$rotate-secret', rotateSecretHandler);
+
+  // Revoke one patient's logins for one client
+  router.add('POST', '/ClientApplication/:id/$revoke-logins', revokeLoginsHandler);
 
   // AWS operations
   router.add('POST', '/:resourceType/:id/$aws-textract', awsTextractHandler);
