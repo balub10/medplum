@@ -201,6 +201,17 @@ export interface ClientApplication {
   defaultScope?: string[];
 
   /**
+   * Optional list of the OAuth scopes the client application may be
+   * granted. When present, a token request for any scope outside the list
+   * is refused with invalid_scope, at authorization, scope selection and
+   * every token grant. Each requested SMART scope must be covered by a
+   * listed SMART scope, and every other scope term (other than openid)
+   * must be listed exactly. When absent, the client application is not
+   * limited.
+   */
+  allowedScope?: string[];
+
+  /**
    * Optional PEM-formatted client certificates that are allowed to
    * authenticate to this service via mutual TLS. The presented certificate
    * must exactly match one of these certificates. Certificates issued by a

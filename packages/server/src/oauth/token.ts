@@ -49,6 +49,7 @@ import {
   getExternalUserInfo,
   hashCode,
   isClientActive,
+  isClientScopeAllowed,
   isExternalEmailUnverified,
   revokeLogin,
   timingSafeEqualStr,
@@ -180,6 +181,11 @@ async function handleClientCredentials(req: Request, res: Response): Promise<voi
 
   if (scope.includes('patient/')) {
     throw new OperationOutcomeError(badRequest('Cannot use client credentials with patient scope'));
+  }
+
+  if (!isClientScopeAllowed(client, scope)) {
+    sendTokenError(res, 'invalid_scope', 'Invalid scope');
+    return;
   }
 
   const login = await systemRepo.createResource<Login>({
@@ -376,6 +382,13 @@ async function handleRefreshToken(req: Request, res: Response): Promise<void> {
   // Checked before the refresh secret rotates. A login without a client is not affected.
   if (!isClientActive(client)) {
     sendTokenError(res, 'invalid_request', 'Invalid client');
+    return;
+  }
+
+  // A refresh reissues the login's scope and can't widen it, but the client's allowed scopes may
+  // have been narrowed since
+  if (!isClientScopeAllowed(client, login.scope)) {
+    sendTokenError(res, 'invalid_scope', 'Invalid scope');
     return;
   }
 
@@ -1133,6 +1146,12 @@ async function sendTokenResponse(
   // check earlier as well)
   if (!isClientActive(client)) {
     sendTokenError(res, 'invalid_request', 'Invalid client');
+    return;
+  }
+
+  // Likewise no grant issues a token for a scope outside the client's allowed scopes
+  if (!isClientScopeAllowed(client, login.scope)) {
+    sendTokenError(res, 'invalid_scope', 'Invalid scope');
     return;
   }
 

@@ -8,7 +8,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { getAuthenticatedContext } from '../context';
 import { parseSmartScopeString } from '../fhir/smart';
 import { generateSecret } from '../oauth/keys';
-import { isNonSmartScopeSubset, isSmartScopeSubset } from '../oauth/utils';
+import { isClientScopeAllowed, isNonSmartScopeSubset, isSmartScopeSubset } from '../oauth/utils';
 import { makeValidationMiddleware, stringField } from '../util/validator';
 
 export const DEFAULT_PRE_AUTH_CODE_TTL = 60 * 60; // 1 hour
@@ -55,6 +55,9 @@ export async function preAuthorizeHandler(req: Request, res: Response): Promise<
   const client = await systemRepo.readResource<ClientApplication>('ClientApplication', req.body.clientId);
   if (client.meta?.project !== project.id) {
     throw new OperationOutcomeError(notFound);
+  }
+  if (!isClientScopeAllowed(client, scope)) {
+    throw new OperationOutcomeError(badRequest('Invalid scope', 'scope'));
   }
 
   const preAuthorizedCode = generateSecret(128);

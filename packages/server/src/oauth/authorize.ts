@@ -12,7 +12,7 @@ import { getProjectScopedUrl } from '../util/url';
 import { getClientRedirectUri } from './clients';
 import type { MedplumIdTokenClaims } from './keys';
 import { generateSecret, verifyJwt } from './keys';
-import { getClientApplication, isClientActive, isValidLaunchForMembership } from './utils';
+import { getClientApplication, isClientActive, isClientScopeAllowed, isValidLaunchForMembership } from './utils';
 
 /*
  * Handles the OAuth/OpenID Authorization Endpoint.
@@ -95,6 +95,10 @@ async function validateAuthorizeRequest(req: Request, res: Response, params: Rec
   params.scope ??= client.defaultScope?.join(' ');
   if (!params.scope) {
     sendErrorRedirect(res, redirectUri, 'invalid_request', 'Missing scope', state);
+    return false;
+  }
+  if (!isClientScopeAllowed(client, params.scope)) {
+    sendErrorRedirect(res, redirectUri, 'invalid_scope', 'Invalid scope', state);
     return false;
   }
   if (params.response_type !== 'code') {

@@ -179,6 +179,9 @@ export async function tryLogin(request: LoginRequest): Promise<WithId<Login>> {
     if (!isClientActive(client)) {
       throw new OperationOutcomeError(badRequest('Invalid client'));
     }
+    if (!isClientScopeAllowed(client, request.scope)) {
+      throw new OperationOutcomeError(badRequest('Invalid scope', 'scope'));
+    }
     if (client.allowedOrigin && request.origin) {
       if (!client.allowedOrigin.includes(request.origin)) {
         throw new OperationOutcomeError(badRequest('Invalid origin'));
@@ -781,6 +784,38 @@ export function isNonSmartScopeSubset(existingScope: string | undefined, request
 }
 
 /**
+ * Returns true if the scope is within the client's `allowedScope`, or the client has none.
+ *
+ * With a list, every requested SMART scope must be covered by a listed SMART scope, matched like a
+ * scope narrowing: same permission type (`system/` also covers `user/`), the listed resource type or
+ * `*`, a subset of the listed interactions (v1 `read`/`write`/`*` are normalized to v2 letters, so
+ * `patient/Observation.read` is covered by `patient/Observation.rs`), and the listed parameters
+ * exactly (a listed `patient/Observation.rs?category=...` covers only that category; an unlisted
+ * parameter on the request is narrower, so it is covered by the listed scope without one). Every
+ * other term (`fhirUser`, `launch/patient`, `offline_access`, ...) must be listed exactly, except
+ * `openid`. A scope with no SMART scope is not limited by scopes at all, so it is never within a list.
+ * @param client - The client application, if any. A request without a client is not limited.
+ * @param scope - The requested or granted scope.
+ * @returns True if the scope is allowed for the client.
+ */
+export function isClientScopeAllowed(client: ClientApplication | undefined, scope: string | undefined): boolean {
+  if (!client?.allowedScope) {
+    return true;
+  }
+  const allowedScope = client.allowedScope.join(' ');
+  const requestedScope = scope ?? '';
+  if (!isNonSmartScopeSubset(allowedScope, requestedScope)) {
+    return false;
+  }
+  const allowedScopes = parseSmartScopes(allowedScope);
+  const requestedScopes = parseSmartScopes(requestedScope);
+  return (
+    requestedScopes.length > 0 &&
+    requestedScopes.every((candidate) => allowedScopes.some((allowed) => matchesScope(allowed, candidate)))
+  );
+}
+
+/**
  * Sets the login scope.
  * Ensures that the scope is the same or a subset of the originally requested scope.
  * @param systemRepo - The system repository.
@@ -816,6 +851,11 @@ export async function setLoginScope(systemRepo: SystemRepository, login: Login, 
     if (!existingScopes.some((existing) => matchesScope(existing, candidate))) {
       throw new OperationOutcomeError(badRequest('Invalid scope'));
     }
+  }
+
+  // The client's allowed scopes may have been narrowed since the login started
+  if (login.client && !isClientScopeAllowed(await getClientApplication(resolveId(login.client) as string), scope)) {
+    throw new OperationOutcomeError(badRequest('Invalid scope'));
   }
 
   // Patched rather than written from `login`, so that a revocation since it was read is kept
